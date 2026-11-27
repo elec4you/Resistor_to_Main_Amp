@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เกมวางตัวต้านทานบนแผ่น PCB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --mask:#0f3d2e; --mask-2:#16523d; --copper:#c8883a; --silk:#f4f4ee;
+  --ink:#12201a; --ok:#1f9d55; --bad:#d63b3b; --line:#cfd8d2;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'IBM Plex Sans Thai',system-ui,sans-serif;background:var(--silk);color:var(--ink);line-height:1.6}
+button,input{font:inherit}
+.hidden{display:none!important}
+
+/* ---------- Login ---------- */
+#login{min-height:100vh;display:grid;place-items:center;padding:24px;background:
+  linear-gradient(135deg,var(--mask) 0%,var(--mask-2) 100%);}
+.login-card{background:var(--silk);width:100%;max-width:420px;padding:32px 28px;border-radius:6px;border-top:6px solid var(--copper)}
+.login-card h1{margin:0 0 4px;font-size:1.6rem;line-height:1.3}
+.login-card p{margin:0 0 20px;color:#47594f}
+label{display:block;font-weight:500;margin:14px 0 4px}
+input[type=text]{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:4px;background:#fff}
+input[type=text]:focus{outline:3px solid #c8883a66;border-color:var(--copper)}
+.btn{display:inline-block;background:var(--mask);color:#fff;border:0;padding:11px 20px;border-radius:4px;font-weight:700;cursor:pointer}
+.btn:hover{background:var(--mask-2)}
+.btn:focus-visible{outline:3px solid var(--copper);outline-offset:2px}
+.btn.alt{background:#fff;color:var(--mask);border:1.5px solid var(--mask)}
+.btn.full{width:100%;margin-top:22px}
+.err{color:var(--bad);min-height:1.4em;margin:10px 0 0;font-size:.95rem}
+
+/* ---------- Game ---------- */
+#game{max-width:1100px;margin:0 auto;padding:16px}
+.topbar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;
+  background:var(--mask);color:#fff;padding:10px 16px;border-radius:6px}
+.topbar b{color:#f2c98b}
+.topbar .stats{display:flex;gap:18px;flex-wrap:wrap}
+.help{margin:12px 0;color:#37483f}
+.board-wrap{overflow-x:auto;border-radius:6px;border:2px solid var(--mask)}
+.board{position:relative;min-width:760px;width:100%;line-height:0;user-select:none}
+.board img{width:100%;display:block;-webkit-user-drag:none}
+.slot{position:absolute;transform:translate(-50%,-50%);border:2px dashed #fff;background:#ffffff40;border-radius:4px;
+  display:flex;align-items:center;justify-content:center;transition:background .12s}
+.slot.over{background:#ffe08a99;border-color:#fff}
+.slot.filled{border-style:solid;background:#ffffffcc;border-color:#9aa}
+.slot.ok{border-color:var(--ok);background:#d6f5e0;border-width:3px}
+.slot.bad{border-color:var(--bad);background:#fde0e0;border-width:3px}
+.slot .tag{position:absolute;bottom:-2px;right:-2px;transform:translateY(100%);background:var(--ink);color:#fff;
+  font-size:11px;line-height:1.4;padding:1px 5px;border-radius:3px;white-space:nowrap;z-index:3}
+.res{touch-action:none;cursor:grab;display:block;line-height:0}
+.res svg{display:block;width:100%;height:100%}
+.slot .res{width:100%;height:100%}
+.res.dragging{opacity:.3}
+.ghost{position:fixed;z-index:999;pointer-events:none;width:130px;height:40px;filter:drop-shadow(0 6px 6px #0006)}
+.tray-title{margin:18px 0 6px;font-weight:700}
+.tray{display:flex;flex-wrap:wrap;gap:10px;min-height:70px;padding:12px;border:2px dashed var(--mask);border-radius:6px;background:#fff}
+.tray .res{width:130px;height:40px;padding:2px;border-radius:4px}
+.tray .res:hover{background:#f2f2e6}
+.actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.status{font-size:.95rem;color:#37483f}
+
+/* ---------- Result ---------- */
+#result{margin-top:16px;padding:20px;background:#fff;border-left:6px solid var(--copper);border-radius:4px}
+#result h2{margin:0 0 6px}
+.score{font-size:2.2rem;font-weight:700;color:var(--mask)}
+.legend{margin:20px 0 6px;font-weight:700}
+.legend-table{border-collapse:collapse;font-size:.92rem}
+.legend-table th,.legend-table td{border:1px solid var(--line);padding:4px 10px;text-align:left}
+.legend-table td.swatch{display:flex;gap:4px;border:0;padding:4px 10px}
+.legend-table i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #0004}
+</style>
+</head>
+<body>
+
+<!-- ============ หน้าล็อกอิน ============ -->
+<section id="login">
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <h1>เกมวางตัวต้านทานบนแผ่น PCB</h1>
+    <p>อ่านค่าสีของตัวต้านทาน 4 แถบสี แล้วลากไปวางให้ตรงค่าบนแผ่นวงจร</p>
+    <label for="fname">ชื่อ</label>
+    <input type="text" id="fname" required>
+    <label for="lname">สกุล</label>
+    <input type="text" id="lname" required>
+    <label for="cls">ชั้น</label>
+    <input type="text" id="cls" placeholder="เช่น ปวช.2/1" required>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn full" type="submit">เริ่มทำแบบทดสอบ</button>
+  </form>
+</section>
+
+<!-- ============ หน้าเกม ============ -->
+<main id="game" class="hidden">
+  <div class="topbar">
+    <div id="who"></div>
+    <div class="stats">
+      <span>วางแล้ว <b id="placedCount">0</b>/<span id="totalCount">0</span></span>
+      <span>เวลา <b id="timer">00:00</b></span>
+    </div>
+  </div>
+
+  <p class="help">ลากตัวต้านทานจากช่องด้านล่างไปวางในกรอบบนแผ่น PCB ให้ตรงกับค่าที่พิมพ์ไว้ (Ω) ลากออกมาใหม่ได้ก่อนกดส่งคำตอบ</p>
+
+  <div class="board-wrap">
+    <div class="board" id="board">
+      <img src="pcb.png" alt="แผ่น PCB เครื่องขยายเสียง HIFI STEREO 600W" draggable="false">
+    </div>
+  </div>
+
+  <div class="tray-title">ตัวต้านทาน (ดูค่าจากแถบสี)</div>
+  <div class="tray" id="tray"></div>
+
+  <div class="actions">
+    <button class="btn" id="submitBtn">ส่งคำตอบ</button>
+    <button class="btn alt hidden" id="againBtn">ทำใหม่</button>
+    <button class="btn alt" id="logoutBtn">ออกจากระบบ</button>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div id="result" class="hidden"></div>
+
+  <div class="legend">ตารางสีตัวต้านทาน</div>
+  <table class="legend-table" id="legend"></table>
+</main>
+
+<script>
+/* ================= ตั้งค่า ================= */
+// วาง URL ของ Google Apps Script (Web app) ที่นี่ — ดูวิธีทำในคำอธิบาย
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbyivQRzGLScS5TUHFDHckZPZnZsPAtngL89GAsnATdRen10rRA2kLUWh-GhvHSXlq3X/exec";
+
+// ขนาดภาพ pcb.png
+const IMG_W = 1169, IMG_H = 814;
+
+// ช่องวางบนแผ่น PCB: [id, ค่า(โอห์ม), กลางX, กลางY, กว้าง, สูง]  (พิกเซลของภาพต้นฉบับ)
+const SLOTS = [
+  ["L1",    50, 280,  88, 210, 94],
+  ["L2",   500, 280, 193, 210, 94],
+  ["L3",    68, 280, 300, 210, 94],
+  ["L4", 47000, 280, 405, 210, 94],
+  ["L5",    68, 280, 510, 210, 94],
+  ["L6",   500, 280, 615, 210, 94],
+  ["L7",    50, 280, 720, 210, 94],
+  ["R15a",15000, 780, 218, 112, 40],
+  ["R500",  500, 597, 405, 112, 40],
+  ["R15b",15000, 780, 590, 112, 40],
+  ["R2a",  2000, 982, 163, 112, 40],
+  ["R50",    50, 982, 232, 112, 40],
+  ["R1a",  1000, 982, 297, 112, 40],
+  ["R47",47000, 982, 512, 112, 40],
+  ["R1b",  1000, 982, 577, 112, 40],
+  ["R2b",  2000, 982, 641, 112, 40],
+];
+
+/* ================= ตัวต้านทาน 4 แถบสี ================= */
+const COLORS = [
+  ["ดำ","#111111"],["น้ำตาล","#7a3e12"],["แดง","#d62020"],["ส้ม","#f58a0a"],["เหลือง","#f5d400"],
+  ["เขียว","#1c9a3a"],["น้ำเงิน","#1d4fd8"],["ม่วง","#8a2be2"],["เทา","#8c8c8c"],["ขาว","#ffffff"]
+];
+const GOLD = "#d4a82a";
+
+function bandColors(ohms){
+  const s = String(ohms);
+  const d1 = +s[0], d2 = s.length > 1 ? +s[1] : 0;
+  const mult = Math.max(0, s.length - 2);
+  return [COLORS[d1][1], COLORS[d2][1], COLORS[mult][1], GOLD];   // แถบที่ 4 = ทอง ±5%
+}
+function fmt(ohms){
+  if (ohms >= 1000000) return (ohms/1000000)+"M";
+  if (ohms >= 1000) return (ohms/1000)+"K";
+  return String(ohms);
+}
+function resistorSVG(ohms){
+  const c = bandColors(ohms);
+  return `<svg viewBox="0 0 120 36" preserveAspectRatio="xMidYMid meet" aria-label="ตัวต้านทาน">
+    <line x1="2" y1="18" x2="118" y2="18" stroke="#9aa0a6" stroke-width="3" stroke-linecap="round"/>
+    <rect x="22" y="5" width="76" height="26" rx="12" fill="#e6d3a6" stroke="#9c8a5c" stroke-width="1.2"/>
+    <rect x="34" y="5.6" width="6" height="24.8" fill="${c[0]}"/>
+    <rect x="46" y="5.2" width="6" height="25.6" fill="${c[1]}"/>
+    <rect x="58" y="5.2" width="6" height="25.6" fill="${c[2]}"/>
+    <rect x="78" y="5.6" width="6" height="24.8" fill="${c[3]}"/>
+  </svg>`;
+}
+
+/* ================= สถานะ ================= */
+let user = null;
+let items = [];            // [{id, ohms}]
+let placed = {};           // slotId -> itemId
+let startTime = 0, timerId = null, done = false, attempt = 0;
+
+const $ = id => document.getElementById(id);
+
+/* ================= ล็อกอิน ================= */
+$("loginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const fname = $("fname").value.trim(), lname = $("lname").value.trim(), cls = $("cls").value.trim();
+  if (!fname || !lname || !cls){ $("loginErr").textContent = "กรอกชื่อ สกุล และชั้นให้ครบ"; return; }
+  user = {fname, lname, cls};
+  try { sessionStorage.setItem("pcbUser", JSON.stringify(user)); } catch(_){}
+  enterGame();
+});
+$("logoutBtn").addEventListener("click", () => {
+  if (!done && Object.keys(placed).length && !confirm("ออกจากระบบตอนนี้ ผลจะไม่ถูกบันทึก ต้องการออกหรือไม่?")) return;
+  try { sessionStorage.removeItem("pcbUser"); } catch(_){}
+  clearInterval(timerId);
+  $("game").classList.add("hidden"); $("login").classList.remove("hidden");
+  $("loginForm").reset(); $("loginErr").textContent = "";
+});
+try {
+  const saved = sessionStorage.getItem("pcbUser");
+  if (saved){ user = JSON.parse(saved); enterGame(); }
+} catch(_){}
+
+/* ================= เริ่มเกม ================= */
+function enterGame(){
+  $("login").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  $("who").innerHTML = `<b>${esc(user.fname)} ${esc(user.lname)}</b> · ชั้น ${esc(user.cls)}`;
+  buildBoard();
+  buildLegend();
+  newRound();
+}
+function esc(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function buildBoard(){
+  document.querySelectorAll(".slot").forEach(n => n.remove());
+  const board = $("board");
+  SLOTS.forEach(([id, , cx, cy, w, h]) => {
+    const d = document.createElement("div");
+    d.className = "slot"; d.id = "slot-" + id; d.dataset.slot = id;
+    d.style.left = (cx/IMG_W*100) + "%";
+    d.style.top  = (cy/IMG_H*100) + "%";
+    d.style.width  = (w/IMG_W*100) + "%";
+    d.style.height = (h/IMG_H*100) + "%";
+    board.appendChild(d);
+  });
+}
+function buildLegend(){
+  const rows = COLORS.map(([n,c],i) =>
+    `<tr><td class="swatch"><i style="background:${c}"></i>${n}</td><td>${i}</td><td>×10<sup>${i}</sup></td></tr>`).join("");
+  $("legend").innerHTML =
+    `<tr><th>สี</th><th>เลขหลัก</th><th>ตัวคูณ</th></tr>${rows}
+     <tr><td class="swatch"><i style="background:${GOLD}"></i>ทอง</td><td>–</td><td>ความคลาดเคลื่อน ±5%</td></tr>`;
+}
+
+function newRound(){
+  done = false; attempt++;
+  items = SLOTS.map(([, ohms], i) => ({id: i, ohms}));
+  for (let i = items.length - 1; i > 0; i--){          // สลับลำดับ
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  placed = {};
+  $("totalCount").textContent = SLOTS.length;
+  $("result").classList.add("hidden");
+  $("againBtn").classList.add("hidden");
+  $("submitBtn").classList.remove("hidden");
+  $("status").textContent = "";
+  startTime = Date.now();
+  clearInterval(timerId);
+  timerId = setInterval(tick, 500); tick();
+  render();
+}
+function tick(){
+  const s = Math.floor((Date.now() - startTime) / 1000);
+  $("timer").textContent = String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+}
+
+/* ================= แสดงผล ================= */
+function makeRes(item){
+  const d = document.createElement("div");
+  d.className = "res"; d.dataset.id = item.id;
+  d.innerHTML = resistorSVG(item.ohms);
+  d.addEventListener("pointerdown", e => startDrag(e, item, d));
+  return d;
+}
+function render(){
+  const tray = $("tray"); tray.innerHTML = "";
+  const placedIds = new Set(Object.values(placed));
+  items.forEach(it => { if (!placedIds.has(it.id)) tray.appendChild(makeRes(it)); });
+  SLOTS.forEach(([id]) => {
+    const el = $("slot-" + id);
+    el.innerHTML = ""; el.classList.remove("filled","ok","bad","over");
+    if (placed[id] !== undefined){
+      el.classList.add("filled");
+      el.appendChild(makeRes(items.find(i => i.id === placed[id])));
+    }
+  });
+  $("placedCount").textContent = Object.keys(placed).length;
+}
+
+/* ================= ลากและวาง ================= */
+let ghost = null;
+function startDrag(e, item, srcEl){
+  if (done) return;
+  e.preventDefault();
+  ghost = document.createElement("div");
+  ghost.className = "ghost"; ghost.innerHTML = resistorSVG(item.ohms);
+  document.body.appendChild(ghost);
+  srcEl.classList.add("dragging");
+  moveGhost(e);
+
+  const move = ev => {
+    moveGhost(ev);
+    document.querySelectorAll(".slot.over").forEach(n => n.classList.remove("over"));
+    const s = slotAt(ev.clientX, ev.clientY);
+    if (s) s.classList.add("over");
+  };
+  const up = ev => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    ghost.remove(); ghost = null;
+    const s = slotAt(ev.clientX, ev.clientY);
+    for (const k in placed) if (placed[k] === item.id) delete placed[k];
+    if (s) placed[s.dataset.slot] = item.id;      // ถ้ามีตัวเดิมอยู่ จะถูกแทนที่และกลับไปที่ช่องถาด
+    render();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
+function moveGhost(e){
+  ghost.style.left = (e.clientX - 65) + "px";
+  ghost.style.top  = (e.clientY - 20) + "px";
+}
+function slotAt(x, y){
+  const el = document.elementFromPoint(x, y);
+  return el ? el.closest(".slot") : null;
+}
+
+/* ================= ส่งคำตอบ ================= */
+$("submitBtn").addEventListener("click", () => {
+  const n = Object.keys(placed).length;
+  if (n < SLOTS.length && !confirm(`ยังวางไม่ครบ (${n}/${SLOTS.length}) ต้องการส่งคำตอบเลยหรือไม่?`)) return;
+  done = true; clearInterval(timerId);
+  const seconds = Math.floor((Date.now() - startTime) / 1000);
+
+  let score = 0; const detail = [];
+  SLOTS.forEach(([id, need]) => {
+    const el = $("slot-" + id);
+    const it = placed[id] !== undefined ? items.find(i => i.id === placed[id]) : null;
+    const ok = it && it.ohms === need;
+    if (ok) score++;
+    el.classList.add(ok ? "ok" : "bad");
+    if (!ok){
+      const tag = document.createElement("span");
+      tag.className = "tag"; tag.textContent = "ต้องเป็น " + fmt(need) + "Ω";
+      el.appendChild(tag);
+    }
+    detail.push(`${id}:${it ? fmt(it.ohms) : "-"}${ok ? "✓" : "✗(" + fmt(need) + ")"}`);
+  });
+
+  $("submitBtn").classList.add("hidden");
+  $("againBtn").classList.remove("hidden");
+  const pct = Math.round(score / SLOTS.length * 100);
+  $("result").innerHTML =
+    `<h2>ผลการทดสอบ</h2><div class="score">${score} / ${SLOTS.length} (${pct}%)</div>
+     <div>ใช้เวลา ${Math.floor(seconds/60)} นาที ${seconds%60} วินาที · ครั้งที่ ${attempt}</div>
+     <div class="status" id="saveMsg" style="margin-top:8px">กำลังบันทึกผลลง Google Sheet…</div>`;
+  $("result").classList.remove("hidden");
+  $("result").scrollIntoView({behavior:"smooth", block:"nearest"});
+
+  saveResult({
+    time: new Date().toLocaleString("th-TH"),
+    fname: user.fname, lname: user.lname, cls: user.cls,
+    score, total: SLOTS.length, percent: pct, seconds, attempt,
+    detail: detail.join(" | ")
+  });
+});
+$("againBtn").addEventListener("click", newRound);
+
+/* ================= บันทึกลง Google Sheet ================= */
+async function saveResult(data){
+  const msg = $("saveMsg");
+  if (!SHEET_URL || SHEET_URL.startsWith("PASTE_")){
+    msg.textContent = "ยังไม่ได้ตั้งค่า SHEET_URL — ผลยังไม่ถูกบันทึก";
+    return;
+  }
+  try {
+    // no-cors: เบราว์เซอร์ไม่อ่านคำตอบกลับ แต่ข้อมูลถูกส่งถึง Apps Script
+    await fetch(SHEET_URL, {
+      method: "POST", mode: "no-cors",
+      headers: {"Content-Type": "text/plain;charset=utf-8"},
+      body: JSON.stringify(data)
+    });
+    msg.textContent = "ส่งผลไปยัง Google Sheet แล้ว";
+  } catch (err){
+    msg.innerHTML = 'บันทึกไม่สำเร็จ <button class="btn alt" id="retry">ลองส่งอีกครั้ง</button>';
+    $("retry").onclick = () => { msg.textContent = "กำลังส่งอีกครั้ง…"; saveResult(data); };
+  }
+}
+</script>
+</body>
+</html>
